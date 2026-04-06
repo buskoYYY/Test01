@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace Test01.Inventory.Data
 {
-    /// <summary>Оружие задаётся строками <see cref="WeaponsCatalog"/> (рантайм-прокси).</summary>
     public class WeaponItemDefinition : ItemDefinition
     {
         [SerializeField] private WeaponEntryType catalogEntryType;

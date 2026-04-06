@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace Test01.Inventory.Data
 {
-    /// <summary>Колонка Type в каталоге патронов. Сейчас одно значение; новые варианты добавлять сюда.</summary>
     public enum AmmoEntryType
     {
         Ammo = 0

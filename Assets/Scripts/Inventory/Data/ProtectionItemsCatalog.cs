@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace Test01.Inventory.Data
 {
-    /// <summary>Head / Torso из таблицы «Предметы защиты» в ТЗ.</summary>
     public enum ProtectionSlotType
     {
         Head = 0,

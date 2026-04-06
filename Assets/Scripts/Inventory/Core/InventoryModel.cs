@@ -40,6 +40,7 @@ namespace Test01.Inventory
                 }
             }
 
+            SanitizeSlots();
             StateChanged?.Invoke();
         }
 
@@ -65,6 +66,12 @@ namespace Test01.Inventory
 
             for (var i = 0; i < data.slots.Length; i++)
             {
+                if (i >= UnlockedSlotCount)
+                {
+                    data.slots[i] = new InventorySlotSaveData();
+                    continue;
+                }
+
                 data.slots[i] = new InventorySlotSaveData
                 {
                     itemId = _slots[i].itemId ?? string.Empty,
@@ -78,6 +85,28 @@ namespace Test01.Inventory
         public void NotifyChanged()
         {
             StateChanged?.Invoke();
+        }
+
+        private void SanitizeSlots()
+        {
+            for (var i = 0; i < _slots.Length; i++)
+            {
+                if (i >= UnlockedSlotCount)
+                {
+                    _slots[i].itemId = string.Empty;
+                    _slots[i].count = 0;
+                    continue;
+                }
+
+                if (_slots[i].count < 0)
+                    _slots[i].count = 0;
+
+                if (string.IsNullOrEmpty(_slots[i].itemId) || _slots[i].count <= 0)
+                {
+                    _slots[i].itemId = string.Empty;
+                    _slots[i].count = 0;
+                }
+            }
         }
 
         private static int ClampUnlocked(int count)

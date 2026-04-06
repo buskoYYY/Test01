@@ -1,23 +1,22 @@
+using System.Collections.Generic;
 using Test01.Inventory.Bootstrap;
 using Test01.Inventory.Data;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Test01.Inventory.UI
 {
-    /// <summary>Один слот: пустой / предмет+стак / замок+цена.</summary>
-    public sealed class InventorySlotView : MonoBehaviour
+    public sealed class InventorySlotView : MonoBehaviour,
+        IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
     {
         [SerializeField] private Image itemIcon;
         [SerializeField] private GameObject stackBadge;
         [SerializeField] private TextMeshProUGUI stackLabel;
-        [SerializeField] private Text stackLabelLegacy;
         [SerializeField] private GameObject lockedOverlay;
         [SerializeField] private TextMeshProUGUI unlockPriceLabel;
-        [SerializeField] private Text unlockPriceLegacy;
         [SerializeField] private Button slotButton;
-        [Tooltip("Фон/рамка слота. Если пусто — берётся Image с Target Graphic у Slot Button (часто совпадают). Цвет синхронизируется и с Color Block кнопки, иначе Color Tint затирает tint.")]
         [SerializeField] private Image slotFrameImage;
         [SerializeField] private Color unlockedSlotColor = Color.white;
         [SerializeField] private Color lockedSlotColor = new Color(0.45f, 0.45f, 0.45f, 1f);
@@ -26,23 +25,32 @@ namespace Test01.Inventory.UI
         private InventoryService _service;
         private InventoryBootstrap _bootstrap;
         private InventorySlotUnlockConfig _unlockConfig;
+        private ItemDetailsPopup _detailsPopup;
+
+        private GameObject _dragGhost;
+        private RectTransform _dragGhostRect;
+        private Canvas _rootCanvas;
+        public int SlotIndex => _slotIndex;
 
         private void OnDestroy()
         {
             if (slotButton != null)
                 slotButton.onClick.RemoveListener(OnSlotClicked);
+            DestroyDragGhost();
         }
 
         public void Initialize(
             int slotIndex,
             InventoryService service,
             InventoryBootstrap bootstrap,
-            InventorySlotUnlockConfig unlockConfig)
+            InventorySlotUnlockConfig unlockConfig,
+            ItemDetailsPopup detailsPopup)
         {
             _slotIndex = slotIndex;
             _service = service;
             _bootstrap = bootstrap;
             _unlockConfig = unlockConfig;
+            _detailsPopup = detailsPopup;
 
             if (slotButton != null)
             {
@@ -58,6 +66,16 @@ namespace Test01.Inventory.UI
 
             var model = _service.Model;
             var unlocked = _slotIndex < model.UnlockedSlotCount;
+
+            if (slotButton != null && slotButton.targetGraphic != null)
+            {
+                var locked = _slotIndex >= model.UnlockedSlotCount;
+                slotButton.interactable = locked;
+                slotButton.targetGraphic.raycastTarget = true;
+            }
+
+            if (slotFrameImage != null && slotFrameImage != slotButton?.targetGraphic)
+                slotFrameImage.raycastTarget = unlocked;
 
             if (!unlocked)
             {
@@ -109,6 +127,155 @@ namespace Test01.Inventory.UI
                 SetStackText(slot.count.ToString());
         }
 
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (_service == null || _detailsPopup == null)
+                return;
+
+            if (_slotIndex >= _service.Model.UnlockedSlotCount)
+                return;
+
+            var slot = _service.Model.GetSlot(_slotIndex);
+            if (slot.count <= 0 || string.IsNullOrEmpty(slot.itemId))
+                return;
+
+            if (!_service.ItemResolver.TryGet(slot.itemId, out var def))
+                return;
+
+            _detailsPopup.Show(def, slot.count);
+        }
+
+        public void OnBeginDrag(PointerEventData eventData)
+        {
+            if (_service == null || !IsUnlockedForInteraction())
+                return;
+
+            var slot = _service.Model.GetSlot(_slotIndex);
+            if (slot.count <= 0 || string.IsNullOrEmpty(slot.itemId))
+                return;
+
+            if (!_service.ItemResolver.TryGet(slot.itemId, out var def) || def.Icon == null)
+                return;
+
+            _rootCanvas = GetComponentInParent<Canvas>()?.rootCanvas;
+            if (_rootCanvas == null)
+                return;
+
+            DestroyDragGhost();
+            _dragGhost = new GameObject("InventoryDragGhost");
+            _dragGhostRect = _dragGhost.AddComponent<RectTransform>();
+            _dragGhostRect.SetParent(_rootCanvas.transform, false);
+            _dragGhostRect.SetAsLastSibling();
+
+            var ghostImage = _dragGhost.AddComponent<Image>();
+            ghostImage.sprite = def.Icon;
+            ghostImage.raycastTarget = false;
+            ghostImage.preserveAspect = true;
+
+            var cg = _dragGhost.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.alpha = 0.9f;
+
+            if (itemIcon != null)
+            {
+                var iconRt = (RectTransform)itemIcon.transform;
+                _dragGhostRect.sizeDelta = iconRt.rect.size.sqrMagnitude > 1f
+                    ? iconRt.rect.size
+                    : new Vector2(72f, 72f);
+            }
+            else
+                _dragGhostRect.sizeDelta = new Vector2(72f, 72f);
+
+            UpdateGhostPosition(eventData);
+
+            if (itemIcon != null)
+                itemIcon.raycastTarget = false;
+        }
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            if (_dragGhost == null)
+                return;
+            UpdateGhostPosition(eventData);
+        }
+
+        public void OnEndDrag(PointerEventData eventData)
+        {
+            if (_dragGhost == null)
+            {
+                DestroyDragGhost();
+                return;
+            }
+
+            DestroyDragGhost();
+
+            try
+            {
+                var target = FindDropTargetSlot(eventData, SlotIndex);
+                if (target != null &&
+                    _service.TryTransferSlots(SlotIndex, target.SlotIndex))
+                    _bootstrap?.Save();
+            }
+            finally
+            {
+                Refresh();
+            }
+        }
+
+        private bool IsUnlockedForInteraction()
+        {
+            return _service != null && _slotIndex < _service.Model.UnlockedSlotCount;
+        }
+
+       private static InventorySlotView FindDropTargetSlot(PointerEventData eventData, int dragSourceSlotIndex)
+        {
+            var es = EventSystem.current;
+            if (es == null)
+                return null;
+
+            var results = new List<RaycastResult>();
+            es.RaycastAll(eventData, results);
+            foreach (var r in results)
+            {
+                var slot = r.gameObject.GetComponentInParent<InventorySlotView>();
+                if (slot != null && slot.SlotIndex != dragSourceSlotIndex)
+                    return slot;
+            }
+
+            return null;
+        }
+
+        private void UpdateGhostPosition(PointerEventData eventData)
+        {
+            if (_dragGhostRect == null || _rootCanvas == null)
+                return;
+
+            var canvasRect = _rootCanvas.transform as RectTransform;
+            if (canvasRect == null)
+                return;
+
+            var cam = _rootCanvas.renderMode == RenderMode.ScreenSpaceOverlay
+                ? null
+                : _rootCanvas.worldCamera;
+
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    canvasRect,
+                    eventData.position,
+                    cam,
+                    out var local))
+                _dragGhostRect.localPosition = local;
+        }
+
+        private void DestroyDragGhost()
+        {
+            if (_dragGhost != null)
+            {
+                Destroy(_dragGhost);
+                _dragGhost = null;
+                _dragGhostRect = null;
+            }
+        }
+
         private void OnSlotClicked()
         {
             if (_service == null || _bootstrap == null)
@@ -128,6 +295,7 @@ namespace Test01.Inventory.UI
 
             itemIcon.sprite = null;
             itemIcon.enabled = false;
+            itemIcon.raycastTarget = false;
             itemIcon.gameObject.SetActive(false);
         }
 
@@ -146,6 +314,7 @@ namespace Test01.Inventory.UI
             itemIcon.gameObject.SetActive(true);
             itemIcon.sprite = sprite;
             itemIcon.enabled = true;
+            itemIcon.raycastTarget = true;
         }
 
         private void SetStackVisible(bool visible)
@@ -158,25 +327,18 @@ namespace Test01.Inventory.UI
         {
             if (stackLabel != null)
                 stackLabel.text = text;
-            if (stackLabelLegacy != null)
-                stackLabelLegacy.text = text;
         }
 
         private void SetUnlockPrice(string text)
         {
             if (unlockPriceLabel != null)
                 unlockPriceLabel.text = text;
-            if (unlockPriceLegacy != null)
-                unlockPriceLegacy.text = text;
         }
 
-        /// <summary>Скрывает подписи цены на открытых слотах (в т.ч. если TMP не внутри overlay и оставался «0» из сцены).</summary>
         private void SetUnlockPriceWidgetsActive(bool active)
         {
             if (unlockPriceLabel != null)
                 unlockPriceLabel.gameObject.SetActive(active);
-            if (unlockPriceLegacy != null)
-                unlockPriceLegacy.gameObject.SetActive(active);
         }
 
         private void ApplySlotFrameColor(Color color)

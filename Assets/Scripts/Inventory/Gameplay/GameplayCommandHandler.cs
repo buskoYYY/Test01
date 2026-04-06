@@ -132,6 +132,5 @@ namespace Test01.Inventory.Gameplay
 
             return _database.AmmoItems[Random.Range(0, _database.AmmoItems.Count)];
         }
-
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using Test01.Inventory.Data;
 using Test01.Inventory.Persistence;
 using UnityEngine;
@@ -36,7 +37,7 @@ namespace Test01.Inventory
         public float GetTotalWeight()
         {
             var total = 0f;
-            for (var i = 0; i < InventoryConstants.TotalSlots; i++)
+            for (var i = 0; i < _model.UnlockedSlotCount; i++)
             {
                 var slot = _model.GetSlot(i);
                 if (slot.count <= 0 || string.IsNullOrEmpty(slot.itemId))
@@ -49,6 +50,77 @@ namespace Test01.Inventory
             }
 
             return total;
+        }
+
+        public bool TryTransferSlots(int fromIndex, int toIndex)
+        {
+            if (fromIndex == toIndex)
+                return false;
+
+            if (fromIndex < 0 || toIndex < 0)
+                return false;
+
+            if (fromIndex >= InventoryConstants.TotalSlots || toIndex >= InventoryConstants.TotalSlots)
+                return false;
+
+            if (fromIndex >= _model.UnlockedSlotCount || toIndex >= _model.UnlockedSlotCount)
+                return false;
+
+            var from = _model.GetSlot(fromIndex);
+            var to = _model.GetSlot(toIndex);
+
+            if (from.count <= 0 || string.IsNullOrEmpty(from.itemId))
+                return false;
+
+            if (!_resolver.TryGet(from.itemId, out var fromDef))
+                return false;
+
+            var maxStack = GetEffectiveMaxStack(fromDef);
+
+            if (to.count <= 0 || string.IsNullOrEmpty(to.itemId))
+            {
+                to.itemId = from.itemId;
+                to.count = from.count;
+                from.itemId = string.Empty;
+                from.count = 0;
+                _model.NotifyChanged();
+                return true;
+            }
+
+            if (string.Equals(to.itemId, from.itemId, StringComparison.Ordinal))
+            {
+                var space = maxStack - to.count;
+                if (space <= 0)
+                    SwapSlotContents(from, to);
+                else
+                {
+                    var move = Mathf.Min(space, from.count);
+                    to.count += move;
+                    from.count -= move;
+                    if (from.count <= 0)
+                    {
+                        from.itemId = string.Empty;
+                        from.count = 0;
+                    }
+                }
+
+                _model.NotifyChanged();
+                return true;
+            }
+
+            SwapSlotContents(from, to);
+            _model.NotifyChanged();
+            return true;
+        }
+
+        private static void SwapSlotContents(InventorySlotSaveData a, InventorySlotSaveData b)
+        {
+            var id = a.itemId;
+            var c = a.count;
+            a.itemId = b.itemId;
+            a.count = b.count;
+            b.itemId = id;
+            b.count = c;
         }
 
         public bool TryAddItem(ItemDefinition item, int count)

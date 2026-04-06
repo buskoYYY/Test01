@@ -4,12 +4,12 @@ using UnityEngine;
 
 namespace Test01.Inventory.UI
 {
-    /// <summary>Создаёт 50 слотов под родителем с GridLayoutGroup (5 колонок) и синхронизирует с моделью.</summary>
     public sealed class InventoryGridView : MonoBehaviour
     {
         [SerializeField] private InventoryBootstrap bootstrap;
         [SerializeField] private InventorySlotView slotPrefab;
         [SerializeField] private Transform slotsContainer;
+        [SerializeField] private ItemDetailsPopup itemDetailsPopup;
 
         private InventorySlotView[] _slots;
         private InventoryModel _model;
@@ -60,7 +60,7 @@ namespace Test01.Inventory.UI
             {
                 var instance = Instantiate(slotPrefab, slotsContainer);
                 instance.gameObject.name = $"Slot_{i + 1:D2}";
-                instance.Initialize(i, service, bootstrap, unlockConfig);
+                instance.Initialize(i, service, bootstrap, unlockConfig, itemDetailsPopup);
                 _slots[i] = instance;
             }
         }

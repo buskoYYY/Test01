@@ -2,11 +2,9 @@ using Test01.Inventory;
 using Test01.Inventory.Bootstrap;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace Test01.Inventory.UI
 {
-    /// <summary>Показывает «Монеты: (N)» и обновляется при любом изменении баланса.</summary>
     public sealed class CoinsBalanceView : MonoBehaviour
     {
         [SerializeField] private InventoryBootstrap bootstrap;

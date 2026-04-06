@@ -7,7 +7,6 @@ using UnityEngine.UI;
 
 namespace Test01.Inventory.UI
 {
-    /// <summary>Показывает суммарный вес инвентаря и обновляется при изменении слотов.</summary>
     public sealed class InventoryWeightView : MonoBehaviour
     {
         [SerializeField] private InventoryBootstrap bootstrap;
