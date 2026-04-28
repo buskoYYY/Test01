@@ -1,25 +1,25 @@
-using Test01.Inventory.Data;
+using Test01.Inventory.Abstractions;
 
 namespace Test01.Inventory
 {
-    public sealed class ItemResolver
+    public sealed class ItemResolver : IItemResolver
     {
-        private readonly ItemDatabase _database;
+        private readonly IItemRepository _repository;
 
-        public ItemResolver(ItemDatabase database)
+        public ItemResolver(IItemRepository repository)
         {
-            _database = database;
+            _repository = repository;
         }
 
-        public bool TryGet(string itemId, out ItemDefinition definition)
+        public bool TryGet(ItemId itemId, out ItemData definition)
         {
-            if (_database == null)
+            if (!itemId.IsValid || _repository == null)
             {
                 definition = null;
                 return false;
             }
 
-            return _database.TryGet(itemId, out definition);
+            return _repository.TryGet(itemId, out definition);
         }
     }
 }

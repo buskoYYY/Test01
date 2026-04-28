@@ -1,9 +1,10 @@
 using System;
+using Test01.Inventory.Abstractions;
 using Test01.Inventory.Persistence;
 
 namespace Test01.Inventory
 {
-    public sealed class InventoryModel
+    public sealed class InventoryModel : IInventoryReadModel
     {
         private readonly InventorySlotSaveData[] _slots;
 
@@ -14,7 +15,7 @@ namespace Test01.Inventory
             Apply(data ?? InventorySaveData.CreateNew());
         }
 
-        public CoinWallet Wallet { get; }
+        public ICoinWallet Wallet { get; }
 
         public int UnlockedSlotCount { get; private set; }
 

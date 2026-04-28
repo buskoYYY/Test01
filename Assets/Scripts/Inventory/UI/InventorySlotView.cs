@@ -1,5 +1,6 @@
 using System.Collections.Generic;
-using Test01.Inventory.Bootstrap;
+using System;
+using Test01.Inventory.Abstractions;
 using Test01.Inventory.Data;
 using TMPro;
 using UnityEngine;
@@ -22,8 +23,8 @@ namespace Test01.Inventory.UI
         [SerializeField] private Color lockedSlotColor = new Color(0.45f, 0.45f, 0.45f, 1f);
 
         private int _slotIndex;
-        private InventoryService _service;
-        private InventoryBootstrap _bootstrap;
+        private IInventoryService _service;
+        private Action _saveAction;
         private InventorySlotUnlockConfig _unlockConfig;
         private ItemDetailsPopup _detailsPopup;
 
@@ -41,14 +42,14 @@ namespace Test01.Inventory.UI
 
         public void Initialize(
             int slotIndex,
-            InventoryService service,
-            InventoryBootstrap bootstrap,
+            IInventoryService service,
+            Action saveAction,
             InventorySlotUnlockConfig unlockConfig,
             ItemDetailsPopup detailsPopup)
         {
             _slotIndex = slotIndex;
             _service = service;
-            _bootstrap = bootstrap;
+            _saveAction = saveAction;
             _unlockConfig = unlockConfig;
             _detailsPopup = detailsPopup;
 
@@ -103,16 +104,14 @@ namespace Test01.Inventory.UI
             SetUnlockPrice(string.Empty);
 
             var slot = model.GetSlot(_slotIndex);
-            var hasItem = slot.count > 0 && !string.IsNullOrEmpty(slot.itemId);
-
-            if (!hasItem)
+            if (slot.count <= 0 || !ItemId.TryParse(slot.itemId, out var slotItemId))
             {
                 ClearItemIcon();
                 SetStackVisible(false);
                 return;
             }
 
-            if (!_service.ItemResolver.TryGet(slot.itemId, out var def))
+            if (!_service.ItemResolver.TryGet(slotItemId, out var def))
             {
                 ClearItemIcon();
                 SetStackVisible(false);
@@ -136,10 +135,10 @@ namespace Test01.Inventory.UI
                 return;
 
             var slot = _service.Model.GetSlot(_slotIndex);
-            if (slot.count <= 0 || string.IsNullOrEmpty(slot.itemId))
+            if (slot.count <= 0 || !ItemId.TryParse(slot.itemId, out var slotItemId))
                 return;
 
-            if (!_service.ItemResolver.TryGet(slot.itemId, out var def))
+            if (!_service.ItemResolver.TryGet(slotItemId, out var def))
                 return;
 
             _detailsPopup.Show(def, slot.count);
@@ -151,10 +150,10 @@ namespace Test01.Inventory.UI
                 return;
 
             var slot = _service.Model.GetSlot(_slotIndex);
-            if (slot.count <= 0 || string.IsNullOrEmpty(slot.itemId))
+            if (slot.count <= 0 || !ItemId.TryParse(slot.itemId, out var slotItemId))
                 return;
 
-            if (!_service.ItemResolver.TryGet(slot.itemId, out var def) || def.Icon == null)
+            if (!_service.ItemResolver.TryGet(slotItemId, out var def) || def.Icon == null)
                 return;
 
             _rootCanvas = GetComponentInParent<Canvas>()?.rootCanvas;
@@ -214,7 +213,7 @@ namespace Test01.Inventory.UI
                 var target = FindDropTargetSlot(eventData, SlotIndex);
                 if (target != null &&
                     _service.TryTransferSlots(SlotIndex, target.SlotIndex))
-                    _bootstrap?.Save();
+                    _saveAction?.Invoke();
             }
             finally
             {
@@ -278,14 +277,14 @@ namespace Test01.Inventory.UI
 
         private void OnSlotClicked()
         {
-            if (_service == null || _bootstrap == null)
+            if (_service == null)
                 return;
 
             if (_slotIndex < _service.Model.UnlockedSlotCount)
                 return;
 
             if (_service.TryUnlockSlot(_slotIndex))
-                _bootstrap.Save();
+                _saveAction?.Invoke();
         }
 
         private void ClearItemIcon()
@@ -299,7 +298,7 @@ namespace Test01.Inventory.UI
             itemIcon.gameObject.SetActive(false);
         }
 
-        private void ApplyItemIcon(ItemDefinition def)
+        private void ApplyItemIcon(ItemData def)
         {
             if (itemIcon == null)
                 return;

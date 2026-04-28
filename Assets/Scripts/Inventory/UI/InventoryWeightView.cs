@@ -1,38 +1,35 @@
 using System.Globalization;
-using Test01.Inventory;
-using Test01.Inventory.Bootstrap;
+using Test01.Inventory.Abstractions;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using Zenject;
 
 namespace Test01.Inventory.UI
 {
     public sealed class InventoryWeightView : MonoBehaviour
     {
-        [SerializeField] private InventoryBootstrap bootstrap;
         [SerializeField] private TextMeshProUGUI tmpLabel;
-        [SerializeField] private Text legacyLabel;
 
-        private InventoryModel _model;
-        private InventoryService _service;
+        private IInventoryReadModel _model;
+        private IInventoryService _service;
+
+        [Inject]
+        public void Construct(IInventoryReadModel model, IInventoryService service)
+        {
+            _model = model;
+            _service = service;
+        }
 
         private void Start()
         {
-            if (bootstrap == null)
-            {
-                Debug.LogError("InventoryWeightView: InventoryBootstrap is not assigned.", this);
-                return;
-            }
-
-            _model = bootstrap.Model;
-            _service = bootstrap.Service;
             if (_model == null || _service == null)
             {
                 Debug.LogError("InventoryWeightView: model or service is not ready.", this);
                 return;
             }
 
-            if (tmpLabel == null && legacyLabel == null)
+            if (tmpLabel == null)
                 Debug.LogError("InventoryWeightView: assign TextMeshProUGUI or legacy Text.", this);
 
             _model.StateChanged += OnInventoryChanged;
@@ -61,8 +58,6 @@ namespace Test01.Inventory.UI
 
             if (tmpLabel != null)
                 tmpLabel.text = text;
-            else if (legacyLabel != null)
-                legacyLabel.text = text;
         }
     }
 }

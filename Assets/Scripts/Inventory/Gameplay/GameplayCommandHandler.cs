@@ -1,30 +1,29 @@
 using Test01.Inventory;
+using Test01.Inventory.Abstractions;
 using Test01.Inventory.Data;
-using Test01.Inventory.Bootstrap;
 using UnityEngine;
+using Zenject;
 using Random = UnityEngine.Random;
 
 namespace Test01.Inventory.Gameplay
 {
     public sealed class GameplayCommandHandler : MonoBehaviour
     {
-        [SerializeField] private InventoryBootstrap bootstrap;
         [SerializeField] private GameplayUIConfig uiConfig;
 
-        private InventoryService _service;
-        private ItemDatabase _database;
+        private IInventoryService _service;
+        private IItemRepository _itemRepository;
+        private IInventorySaveService _saveService;
 
-        private void Awake()
+        [Inject]
+        public void Construct(
+            IInventoryService service,
+            IItemRepository itemRepository,
+            IInventorySaveService saveService)
         {
-            if (bootstrap == null)
-            {
-                Debug.LogError("GameplayCommandHandler: InventoryBootstrap is not assigned.", this);
-                enabled = false;
-                return;
-            }
-
-            _service = bootstrap.Service;
-            _database = bootstrap.ItemDatabase;
+            _service = service;
+            _itemRepository = itemRepository;
+            _saveService = saveService;
         }
 
         public void AddRandomCoins()
@@ -35,7 +34,7 @@ namespace Test01.Inventory.Gameplay
             var amount = Random.Range(min, max + 1);
             _service.Model.Wallet.Add(amount);
             Debug.Log($"Добавлено ({amount}) монет");
-            bootstrap.Save();
+            _saveService?.Save();
         }
 
         public void AddRandomItem()
@@ -51,7 +50,7 @@ namespace Test01.Inventory.Gameplay
             if (_service.IsInventoryFullFor(item, 1) || !_service.TryAddItem(item, 1))
                 Debug.Log("Инвентарь полон");
             else
-                bootstrap.Save();
+                _saveService?.Save();
         }
 
         public void AddRandomAmmo()
@@ -71,7 +70,7 @@ namespace Test01.Inventory.Gameplay
             if (_service.IsInventoryFullFor(ammo, amount) || !_service.TryAddItem(ammo, amount))
                 Debug.Log("Инвентарь полон");
             else
-                bootstrap.Save();
+                _saveService?.Save();
         }
 
         public void ShootRandom()
@@ -87,7 +86,7 @@ namespace Test01.Inventory.Gameplay
             if (!_service.TryConsumeOneAmmoForWeapon(weapon))
                 Debug.Log($"Нет патронов для {weapon.DisplayName}");
             else
-                bootstrap.Save();
+                _saveService?.Save();
         }
 
         public void RemoveRandomItem()
@@ -96,41 +95,41 @@ namespace Test01.Inventory.Gameplay
             if (!_service.TryRemoveRandomItem(out _, out _))
                 Debug.Log("Инвентарь пуст");
             else
-                bootstrap.Save();
+                _saveService?.Save();
         }
 
         private void EnsureReady()
         {
-            if (_service == null)
-                _service = bootstrap.Service;
+            if (_service == null || _itemRepository == null)
+                Debug.LogError("GameplayCommandHandler: dependencies are not injected.", this);
         }
 
-        private ItemDefinition PickRandomEquipment()
+        private ItemData PickRandomEquipment()
         {
-            if (_database == null)
+            if (_itemRepository == null)
                 return null;
 
             var roll = Random.Range(0, 3);
-            if (roll == 0 && _database.Weapons != null && _database.Weapons.Count > 0)
-                return _database.Weapons[Random.Range(0, _database.Weapons.Count)];
-            if (roll == 1 && _database.HeadItems != null && _database.HeadItems.Count > 0)
-                return _database.HeadItems[Random.Range(0, _database.HeadItems.Count)];
-            if (_database.TorsoItems != null && _database.TorsoItems.Count > 0)
-                return _database.TorsoItems[Random.Range(0, _database.TorsoItems.Count)];
+            if (roll == 0 && _itemRepository.Weapons != null && _itemRepository.Weapons.Count > 0)
+                return _itemRepository.Weapons[Random.Range(0, _itemRepository.Weapons.Count)];
+            if (roll == 1 && _itemRepository.HeadItems != null && _itemRepository.HeadItems.Count > 0)
+                return _itemRepository.HeadItems[Random.Range(0, _itemRepository.HeadItems.Count)];
+            if (_itemRepository.TorsoItems != null && _itemRepository.TorsoItems.Count > 0)
+                return _itemRepository.TorsoItems[Random.Range(0, _itemRepository.TorsoItems.Count)];
 
-            if (_database.Weapons != null && _database.Weapons.Count > 0)
-                return _database.Weapons[Random.Range(0, _database.Weapons.Count)];
-            if (_database.HeadItems != null && _database.HeadItems.Count > 0)
-                return _database.HeadItems[Random.Range(0, _database.HeadItems.Count)];
+            if (_itemRepository.Weapons != null && _itemRepository.Weapons.Count > 0)
+                return _itemRepository.Weapons[Random.Range(0, _itemRepository.Weapons.Count)];
+            if (_itemRepository.HeadItems != null && _itemRepository.HeadItems.Count > 0)
+                return _itemRepository.HeadItems[Random.Range(0, _itemRepository.HeadItems.Count)];
             return null;
         }
 
-        private AmmoItemDefinition PickRandomAmmo()
+        private AmmoItemData PickRandomAmmo()
         {
-            if (_database?.AmmoItems == null || _database.AmmoItems.Count == 0)
+            if (_itemRepository?.AmmoItems == null || _itemRepository.AmmoItems.Count == 0)
                 return null;
 
-            return _database.AmmoItems[Random.Range(0, _database.AmmoItems.Count)];
+            return _itemRepository.AmmoItems[Random.Range(0, _itemRepository.AmmoItems.Count)];
         }
     }
 }

@@ -1,42 +1,45 @@
 using Test01.Inventory;
-using Test01.Inventory.Bootstrap;
+using Test01.Inventory.Abstractions;
+using Test01.Inventory.Data;
 using UnityEngine;
+using Zenject;
 
 namespace Test01.Inventory.UI
 {
     public sealed class InventoryGridView : MonoBehaviour
     {
-        [SerializeField] private InventoryBootstrap bootstrap;
         [SerializeField] private InventorySlotView slotPrefab;
         [SerializeField] private Transform slotsContainer;
         [SerializeField] private ItemDetailsPopup itemDetailsPopup;
 
         private InventorySlotView[] _slots;
-        private InventoryModel _model;
+        private IInventoryReadModel _model;
+        private IInventoryService _service;
+        private InventorySlotUnlockConfig _unlockConfig;
+        private IInventorySaveService _saveService;
+
+        [Inject]
+        public void Construct(
+            IInventoryService service,
+            IInventoryReadModel model,
+            InventorySlotUnlockConfig unlockConfig,
+            IInventorySaveService saveService)
+        {
+            _service = service;
+            _model = model;
+            _unlockConfig = unlockConfig;
+            _saveService = saveService;
+        }
 
         private void Start()
         {
-            if (bootstrap == null || slotPrefab == null || slotsContainer == null)
+            if (_service == null || _model == null || _unlockConfig == null || slotPrefab == null || slotsContainer == null)
             {
-                Debug.LogError("InventoryGridView: assign Bootstrap, Slot Prefab and Slots Container.", this);
+                Debug.LogError("InventoryGridView: dependencies are not ready.", this);
                 return;
             }
 
-            var service = bootstrap.Service;
-            if (service == null)
-            {
-                Debug.LogError("InventoryGridView: InventoryBootstrap has no service yet.", this);
-                return;
-            }
-
-            _model = bootstrap.Model;
-            if (_model == null)
-            {
-                Debug.LogError("InventoryGridView: InventoryBootstrap has no model.", this);
-                return;
-            }
-
-            BuildSlots(service);
+            BuildSlots();
             _model.StateChanged += OnInventoryChanged;
             _model.Wallet.BalanceChanged += OnInventoryChanged;
             RefreshAll();
@@ -51,16 +54,15 @@ namespace Test01.Inventory.UI
             }
         }
 
-        private void BuildSlots(InventoryService service)
+        private void BuildSlots()
         {
             _slots = new InventorySlotView[InventoryConstants.TotalSlots];
-            var unlockConfig = bootstrap.SlotUnlockConfig;
 
             for (var i = 0; i < InventoryConstants.TotalSlots; i++)
             {
                 var instance = Instantiate(slotPrefab, slotsContainer);
                 instance.gameObject.name = $"Slot_{i + 1:D2}";
-                instance.Initialize(i, service, bootstrap, unlockConfig, itemDetailsPopup);
+                instance.Initialize(i, _service, _saveService.Save, _unlockConfig, itemDetailsPopup);
                 _slots[i] = instance;
             }
         }

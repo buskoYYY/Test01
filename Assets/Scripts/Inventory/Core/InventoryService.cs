@@ -1,4 +1,5 @@
 using System;
+using Test01.Inventory.Abstractions;
 using Test01.Inventory.Data;
 using Test01.Inventory.Persistence;
 using UnityEngine;
@@ -6,15 +7,15 @@ using Random = UnityEngine.Random;
 
 namespace Test01.Inventory
 {
-    public sealed class InventoryService
+    public sealed class InventoryService : IInventoryService
     {
         private readonly InventoryModel _model;
-        private readonly ItemResolver _resolver;
+        private readonly IItemResolver _resolver;
         private readonly InventorySlotUnlockConfig _unlockConfig;
 
         public InventoryService(
             InventoryModel model,
-            ItemResolver resolver,
+            IItemResolver resolver,
             InventorySlotUnlockConfig unlockConfig)
         {
             _model = model;
@@ -22,13 +23,13 @@ namespace Test01.Inventory
             _unlockConfig = unlockConfig;
         }
 
-        public InventoryModel Model => _model;
+        public IInventoryReadModel Model => _model;
 
-        public ItemResolver ItemResolver => _resolver;
+        public IItemResolver ItemResolver => _resolver;
 
-        public static int GetEffectiveMaxStack(ItemDefinition definition)
+        public static int GetEffectiveMaxStack(ItemData definition)
         {
-            if (definition is ProtectionItemDefinition protection)
+            if (definition is ProtectionItemData protection)
                 return Mathf.Min(definition.MaxStack, Mathf.Max(1, protection.Cap));
 
             return Mathf.Max(1, definition.MaxStack);
@@ -40,10 +41,10 @@ namespace Test01.Inventory
             for (var i = 0; i < _model.UnlockedSlotCount; i++)
             {
                 var slot = _model.GetSlot(i);
-                if (slot.count <= 0 || string.IsNullOrEmpty(slot.itemId))
+                if (slot.count <= 0 || !ItemId.TryParse(slot.itemId, out var slotItemId))
                     continue;
 
-                if (!_resolver.TryGet(slot.itemId, out var def))
+                if (!_resolver.TryGet(slotItemId, out var def))
                     continue;
 
                 total += def.Weight * slot.count;
@@ -69,10 +70,10 @@ namespace Test01.Inventory
             var from = _model.GetSlot(fromIndex);
             var to = _model.GetSlot(toIndex);
 
-            if (from.count <= 0 || string.IsNullOrEmpty(from.itemId))
+            if (from.count <= 0 || !ItemId.TryParse(from.itemId, out var fromItemId))
                 return false;
 
-            if (!_resolver.TryGet(from.itemId, out var fromDef))
+            if (!_resolver.TryGet(fromItemId, out var fromDef))
                 return false;
 
             var maxStack = GetEffectiveMaxStack(fromDef);
@@ -87,7 +88,7 @@ namespace Test01.Inventory
                 return true;
             }
 
-            if (string.Equals(to.itemId, from.itemId, StringComparison.Ordinal))
+            if (ItemId.TryParse(to.itemId, out var toItemId) && toItemId == fromItemId)
             {
                 var space = maxStack - to.count;
                 if (space <= 0)
@@ -123,7 +124,7 @@ namespace Test01.Inventory
             b.count = c;
         }
 
-        public bool TryAddItem(ItemDefinition item, int count)
+        public bool TryAddItem(ItemData item, int count)
         {
             if (item == null || count <= 0)
                 return false;
@@ -136,7 +137,7 @@ namespace Test01.Inventory
                 for (var i = 0; i < _model.UnlockedSlotCount && remaining > 0; i++)
                 {
                     var slot = _model.GetSlot(i);
-                    if (slot.itemId != item.Id || slot.count <= 0)
+                    if (!ItemId.TryParse(slot.itemId, out var slotItemId) || slotItemId != item.Id || slot.count <= 0)
                         continue;
 
                     var space = maxStack - slot.count;
@@ -157,7 +158,7 @@ namespace Test01.Inventory
 
                 var slot = _model.GetSlot(empty);
                 var add = Mathf.Min(maxStack, remaining);
-                slot.itemId = item.Id;
+                slot.itemId = item.Id.Value;
                 slot.count = add;
                 remaining -= add;
             }
@@ -166,7 +167,7 @@ namespace Test01.Inventory
             return true;
         }
 
-        public bool IsInventoryFullFor(ItemDefinition item, int count)
+        public bool IsInventoryFullFor(ItemData item, int count)
         {
             if (item == null || count <= 0)
                 return true;
@@ -179,7 +180,7 @@ namespace Test01.Inventory
                 for (var i = 0; i < _model.UnlockedSlotCount && remaining > 0; i++)
                 {
                     var slot = _model.GetSlot(i);
-                    if (slot.itemId != item.Id || slot.count <= 0)
+                    if (!ItemId.TryParse(slot.itemId, out var slotItemId) || slotItemId != item.Id || slot.count <= 0)
                         continue;
 
                     var space = maxStack - slot.count;
@@ -242,18 +243,18 @@ namespace Test01.Inventory
             return _unlockConfig.GetPriceForSlotIndex(next);
         }
 
-        public bool TryConsumeOneAmmoForWeapon(WeaponItemDefinition weapon)
+        public bool TryConsumeOneAmmoForWeapon(WeaponItemData weapon)
         {
-            if (weapon == null || string.IsNullOrEmpty(weapon.AmmoId))
+            if (weapon == null || !weapon.AmmoId.IsValid)
                 return false;
 
             for (var i = 0; i < _model.UnlockedSlotCount; i++)
             {
                 var slot = _model.GetSlot(i);
-                if (slot.count <= 0 || slot.itemId != weapon.AmmoId)
+                if (slot.count <= 0 || !ItemId.TryParse(slot.itemId, out var slotItemId) || slotItemId != weapon.AmmoId)
                     continue;
 
-                if (!_resolver.TryGet(slot.itemId, out var def) || def.ItemType != ItemType.Ammo)
+                if (!_resolver.TryGet(slotItemId, out var def) || def.ItemType != ItemType.Ammo)
                     continue;
 
                 slot.count--;
@@ -267,13 +268,13 @@ namespace Test01.Inventory
             return false;
         }
 
-        public bool TryRemoveRandomItem(out ItemDefinition removed, out int slotIndex)
+        public bool TryRemoveRandomItem(out ItemData removed, out int slotIndex)
         {
             var candidates = new System.Collections.Generic.List<int>();
             for (var i = 0; i < _model.UnlockedSlotCount; i++)
             {
                 var slot = _model.GetSlot(i);
-                if (slot.count > 0 && !string.IsNullOrEmpty(slot.itemId))
+                if (slot.count > 0 && ItemId.TryParse(slot.itemId, out _))
                     candidates.Add(i);
             }
 
@@ -286,23 +287,26 @@ namespace Test01.Inventory
 
             slotIndex = candidates[Random.Range(0, candidates.Count)];
             var s = _model.GetSlot(slotIndex);
-            _resolver.TryGet(s.itemId, out removed);
+            if (ItemId.TryParse(s.itemId, out var removedId))
+                _resolver.TryGet(removedId, out removed);
+            else
+                removed = null;
             s.itemId = string.Empty;
             s.count = 0;
             _model.NotifyChanged();
             return true;
         }
 
-        public WeaponItemDefinition PickRandomWeaponInInventory()
+        public WeaponItemData PickRandomWeaponInInventory()
         {
-            var weapons = new System.Collections.Generic.List<WeaponItemDefinition>();
+            var weapons = new System.Collections.Generic.List<WeaponItemData>();
             for (var i = 0; i < _model.UnlockedSlotCount; i++)
             {
                 var slot = _model.GetSlot(i);
-                if (slot.count <= 0 || string.IsNullOrEmpty(slot.itemId))
+                if (slot.count <= 0 || !ItemId.TryParse(slot.itemId, out var slotItemId))
                     continue;
 
-                if (_resolver.TryGet(slot.itemId, out var def) && def is WeaponItemDefinition w)
+                if (_resolver.TryGet(slotItemId, out var def) && def is WeaponItemData w)
                     weapons.Add(w);
             }
 

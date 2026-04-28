@@ -1,8 +1,9 @@
 using System;
+using Test01.Inventory.Abstractions;
 
 namespace Test01.Inventory
 {
-    public sealed class CoinWallet
+    public sealed class CoinWallet : ICoinWallet
     {
         public int Balance { get; private set; }
 

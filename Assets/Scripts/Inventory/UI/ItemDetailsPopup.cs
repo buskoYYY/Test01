@@ -1,4 +1,3 @@
-using Test01.Inventory.Data;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -24,7 +23,7 @@ namespace Test01.Inventory.UI
                 closeButton.onClick.RemoveListener(Hide);
         }
 
-        public void Show(ItemDefinition def, int countInSlot)
+        public void Show(ItemData def, int countInSlot)
         {
             var text = ItemDescriptionFormatter.Build(def, countInSlot);
             if (body != null)

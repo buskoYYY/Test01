@@ -1,29 +1,27 @@
-using Test01.Inventory;
-using Test01.Inventory.Bootstrap;
+using Test01.Inventory.Abstractions;
 using TMPro;
 using UnityEngine;
+using Zenject;
 
 namespace Test01.Inventory.UI
 {
     public sealed class CoinsBalanceView : MonoBehaviour
     {
-        [SerializeField] private InventoryBootstrap bootstrap;
         [SerializeField] private TextMeshProUGUI tmpLabel;
 
-        private CoinWallet _wallet;
+        private ICoinWallet _wallet;
+
+        [Inject]
+        public void Construct(IInventoryReadModel model)
+        {
+            _wallet = model?.Wallet;
+        }
 
         private void Start()
         {
-            if (bootstrap == null)
-            {
-                Debug.LogError("CoinsBalanceView: InventoryBootstrap is not assigned.", this);
-                return;
-            }
-
-            _wallet = bootstrap.Model?.Wallet;
             if (_wallet == null)
             {
-                Debug.LogError("CoinsBalanceView: wallet is not ready. Check InventoryBootstrap on the scene.", this);
+                Debug.LogError("CoinsBalanceView: wallet is not ready.", this);
                 return;
             }
 

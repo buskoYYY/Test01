@@ -5,7 +5,7 @@ namespace Test01.Inventory.UI
 {
     public static class ItemDescriptionFormatter
     {
-        public static string Build(ItemDefinition def, int countInSlot)
+        public static string Build(ItemData def, int countInSlot)
         {
             if (def == null)
                 return string.Empty;
@@ -19,15 +19,15 @@ namespace Test01.Inventory.UI
 
             switch (def)
             {
-                case WeaponItemDefinition w:
+                case WeaponItemData w:
                     sb.AppendLine($"Урон: {w.Damage}");
                     sb.AppendLine($"Патроны (Ammo Id): {w.AmmoId}");
                     sb.AppendLine($"Подтип оружия: {w.CatalogEntryType}");
                     break;
-                case AmmoItemDefinition a:
+                case AmmoItemData a:
                     sb.AppendLine($"Подтип патронов: {a.CatalogEntryType}");
                     break;
-                case ProtectionItemDefinition p:
+                case ProtectionItemData p:
                     sb.AppendLine($"Защита: {p.Protection}");
                     sb.AppendLine($"Cap: {p.Cap}");
                     sb.AppendLine($"Слот экипировки: {(p.ItemType == ItemType.Head ? "Голова" : "Торс")}");
